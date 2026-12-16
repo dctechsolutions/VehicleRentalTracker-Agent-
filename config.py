@@ -1,4 +1,10 @@
 """Module 1: saari settings ek jagah + hard-coded threads."""
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
 APP_NAME = "V-TRAMS"
 
 # --- Simulation ---
@@ -53,6 +59,39 @@ RENTAL_THREADS = {
     "CAR-03": "CAR-03:rental-001",
 }
 OWNER_THREAD = "owner:assistant"  # owner ki chat ka apna thread
+
+# --- Remote MCP server (optional) ---
+# Set these in .env to let the app use tools from a remote MCP server.
+# Leave MCP_REMOTE_URL empty to turn it off (the default).
+MCP_REMOTE_NAME = "vtrams_remote"
+MCP_REMOTE_URL = os.getenv("MCP_REMOTE_URL", "").strip()
+MCP_REMOTE_TRANSPORT = os.getenv("MCP_REMOTE_TRANSPORT", "streamable_http").strip()  # or "sse"
+MCP_REMOTE_TOKEN = os.getenv("MCP_REMOTE_TOKEN", "").strip()   # sent as Bearer token, optional
+MCP_REMOTE_TIMEOUT = float(os.getenv("MCP_REMOTE_TIMEOUT", "10"))  # seconds
+MCP_REMOTE_TRANSPORTS = ("streamable_http", "sse")
+
+
+def mcp_remote_config() -> dict | None:
+    """Connection dict for a remote MCP server, in the format
+    langchain-mcp-adapters' MultiServerMCPClient takes.
+    Returns None when MCP_REMOTE_URL is not set."""
+    if not MCP_REMOTE_URL:
+        return None
+    if MCP_REMOTE_TRANSPORT not in MCP_REMOTE_TRANSPORTS:
+        raise ValueError(
+            f"MCP_REMOTE_TRANSPORT must be one of {MCP_REMOTE_TRANSPORTS}, "
+            f"got {MCP_REMOTE_TRANSPORT!r}")
+    if not MCP_REMOTE_URL.startswith(("http://", "https://")):
+        raise ValueError(f"MCP_REMOTE_URL must start with http:// or https://, got {MCP_REMOTE_URL!r}")
+
+    conn = {
+        "transport": MCP_REMOTE_TRANSPORT,
+        "url": MCP_REMOTE_URL,
+        "timeout": MCP_REMOTE_TIMEOUT,
+    }
+    if MCP_REMOTE_TOKEN:
+        conn["headers"] = {"Authorization": f"Bearer {MCP_REMOTE_TOKEN}"}
+    return {MCP_REMOTE_NAME: conn}
 
 
 def thread_config(thread_id: str) -> dict:
