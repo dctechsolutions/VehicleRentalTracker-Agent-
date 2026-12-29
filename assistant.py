@@ -9,6 +9,8 @@ from config import RENTAL_THREADS, thread_config
 from memory import store, get_renter, get_car
 from graph import rental_graph
 from llm import get_llm
+from fleet_db import sync_from_store
+from mcp_remote import load_mcp_tools
 
 
 @tool
@@ -41,14 +43,16 @@ SYSTEM = SystemMessage(content=(
 
 
 def build_assistant():
-    llm = get_llm().bind_tools(TOOLS)
+    sync_from_store(store)  # so the fleet MCP server sees the current cars and renters
+    tools = TOOLS + load_mcp_tools()
+    llm = get_llm().bind_tools(tools)
 
     def assistant(state: MessagesState):
         return {"messages": [llm.invoke([SYSTEM] + state["messages"])]}
 
     g = StateGraph(MessagesState)
     g.add_node("assistant", assistant)
-    g.add_node("tools", ToolNode(TOOLS))
+    g.add_node("tools", ToolNode(tools))
     g.add_edge(START, "assistant")
     g.add_conditional_edges("assistant", tools_condition)  # tool call? -> tools, warna END
     g.add_edge("tools", "assistant")                       # result le kar wapas LLM

@@ -1,5 +1,8 @@
 """Module 1: saari settings ek jagah + hard-coded threads."""
 import os
+import shutil
+import sys
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -92,6 +95,38 @@ def mcp_remote_config() -> dict | None:
     if MCP_REMOTE_TOKEN:
         conn["headers"] = {"Authorization": f"Bearer {MCP_REMOTE_TOKEN}"}
     return {MCP_REMOTE_NAME: conn}
+
+
+MCP_WEATHER_ENABLED = os.getenv("MCP_WEATHER_ENABLED", "1") == "1"
+# Only these tools from each server go to the LLM. The weather server has 19 tools,
+# and sending all of them exceeds the Groq per-minute token limit.
+MCP_TOOL_ALLOWLIST = {
+    "weather": {"geocoding", "weather_forecast"},
+}
+
+
+def mcp_servers_config() -> dict:
+    """Every MCP server the owner assistant loads, in the format MultiServerMCPClient takes.
+    Custom server: the local fleet database (fleet_mcp_server.py), always on.
+    External server: Open-Meteo weather (npm open-meteo-mcp-server, no API key), on by default.
+    Remote server: only when MCP_REMOTE_URL is set."""
+    servers = {
+        "fleet_db": {
+            "transport": "stdio",
+            "command": sys.executable,
+            "args": [str(Path(__file__).with_name("fleet_mcp_server.py"))],
+        },
+    }
+    if MCP_WEATHER_ENABLED:
+        servers["weather"] = {
+            "transport": "stdio",
+            "command": shutil.which("npx") or "npx",
+            "args": ["-y", "open-meteo-mcp-server"],
+        }
+    remote = mcp_remote_config()
+    if remote:
+        servers.update(remote)
+    return servers
 
 
 def thread_config(thread_id: str) -> dict:

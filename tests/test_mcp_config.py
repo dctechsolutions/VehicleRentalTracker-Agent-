@@ -47,3 +47,38 @@ def test_non_http_url_rejected(monkeypatch):
 
 def teardown_module(module):
     importlib.reload(config)
+
+
+FLEET_TOOLS = {"list_cars", "get_car", "cars_due_for_service", "list_renters", "get_renter"}
+
+
+def test_servers_without_remote_url_has_fleet_and_weather(monkeypatch):
+    cfg = reload_with(monkeypatch)
+    assert list(cfg.mcp_servers_config()) == ["fleet_db", "weather"]
+
+
+def test_weather_can_be_turned_off(monkeypatch):
+    monkeypatch.setenv("MCP_WEATHER_ENABLED", "0")
+    cfg = reload_with(monkeypatch)
+    assert list(cfg.mcp_servers_config()) == ["fleet_db"]
+
+
+def test_loader_loads_fleet_tools_when_remote_unreachable(monkeypatch):
+    monkeypatch.setenv("MCP_WEATHER_ENABLED", "0")
+    reload_with(monkeypatch, MCP_REMOTE_URL="http://127.0.0.1:9/mcp")
+    import mcp_remote
+    importlib.reload(mcp_remote)
+    names = {t.name for t in mcp_remote.load_mcp_tools()}
+    assert names == FLEET_TOOLS  # remote is down, custom fleet server still works
+
+
+def test_fleet_tools_run_against_local_database(monkeypatch):
+    reload_with(monkeypatch)
+    import fleet_db
+    fleet_db.init_db()
+    import mcp_remote
+    importlib.reload(mcp_remote)
+    tools = {t.name: t for t in mcp_remote.load_mcp_tools()}
+    assert FLEET_TOOLS <= set(tools)
+    car = tools["get_car"].invoke({"car_id": "CAR-02"})
+    assert "Toyota Corolla" in str(car)
