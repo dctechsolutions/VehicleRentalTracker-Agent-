@@ -79,10 +79,23 @@ def main():
     # --- Owner assistant (LLM key zaroori) ---
     if os.getenv("LLM_MODEL"):
         from assistant import build_assistant
+        from langchain.agents.middleware import PIIDetectionError
         bot, ocfg = build_assistant(), thread_config(OWNER_THREAD)
         while (q := input("\nOwner (khali = exit): ").strip()):
-            out = bot.invoke({"messages": [("user", q)]}, ocfg)
-            print("V-TRAMS:", out["messages"][-1].content)
+            try:
+                out = bot.invoke({"messages": [("user", q)]}, ocfg)
+                while "__interrupt__" in out:  # sensitive tool: the owner approves or rejects
+                    decisions = []
+                    for req in out["__interrupt__"][0].value["action_requests"]:
+                        print(f"\n Approval chahiye: {req['name']} {req['args']}")
+                        ok = AUTO or input(" Approve? (y/n): ").strip().lower() == "y"
+                        decisions.append({"type": "approve"} if ok else
+                                         {"type": "reject", "message": "Owner ne mana kiya"})
+                    out = bot.invoke(Command(resume={"decisions": decisions}), ocfg)
+                print("V-TRAMS:", out["messages"][-1].content)
+            except PIIDetectionError:
+                # Do not print the match: it is the secret the guardrail just caught.
+                print("Guardrail: sawal mein API key ya personal data mila, is liye block kiya gaya.")
 
 
 if __name__ == "__main__":
